@@ -1,7 +1,8 @@
 import 'package:material_ui/material_ui.dart';
 import 'package:wrap_calc_us/domain/models/unit_system.dart';
 
-/// Compact toggle chip switching between Imperial (in/ft) and Metric (mm/m).
+/// Compact, friendly pill switcher toggling between Imperial (`ft / in`)
+/// and Metric (`m / mm`).
 class UnitToggleButton extends StatelessWidget {
   const UnitToggleButton({
     super.key,
@@ -15,14 +16,37 @@ class UnitToggleButton extends StatelessWidget {
   @override
   Widget build(BuildContext context) {
     final isImperial = unitSystem == UnitSystem.imperial;
-    return ActionChip(
-      avatar: const Icon(Icons.straighten, size: 16),
-      label: Text(
-        isImperial ? 'ft / in' : 'm / mm',
-        style: const TextStyle(fontWeight: FontWeight.w600),
+    final scheme = Theme.of(context).colorScheme;
+
+    return Tooltip(
+      message: 'Cambiar entre Imperial (ft/in) y Métrico (m/mm)',
+      child: InkWell(
+        onTap: onToggle,
+        borderRadius: BorderRadius.circular(20),
+        child: Container(
+          padding: const EdgeInsets.symmetric(horizontal: 10, vertical: 6),
+          decoration: BoxDecoration(
+            color: scheme.surfaceContainerHighest.withValues(alpha: 0.65),
+            borderRadius: BorderRadius.circular(20),
+            border: Border.all(
+              color: scheme.outlineVariant.withValues(alpha: 0.5),
+            ),
+          ),
+          child: Row(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Icon(Icons.straighten, size: 15, color: scheme.primary),
+              const SizedBox(width: 5),
+              Text(
+                isImperial ? 'ft / in' : 'm / mm',
+                style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
+              ),
+            ],
+          ),
+        ),
       ),
-      tooltip: 'Cambiar entre Imperial (USA) y Métrico',
-      onPressed: onToggle,
     );
   }
 }

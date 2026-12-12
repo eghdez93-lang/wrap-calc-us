@@ -3,8 +3,8 @@ import 'package:wrap_calc_us/domain/models/vinyl_type.dart';
 import 'package:wrap_calc_us/ui/features/calculator/view_models/calculator_view_model.dart';
 import 'package:wrap_calc_us/ui/features/calculator/views/widgets/quote_export_sheet.dart';
 
-/// Inline card inside CalculatorScreen for selecting vinyl finish/type,
-/// previewing material + labor costs, and opening the PDF/WhatsApp quote sheet.
+/// Friendly card inside CalculatorScreen for selecting vinyl finish with visual
+/// swatches, viewing material/labor estimate, and opening PDF/WhatsApp export.
 class QuoteSectionCard extends StatelessWidget {
   const QuoteSectionCard({
     super.key,
@@ -12,6 +12,17 @@ class QuoteSectionCard extends StatelessWidget {
   });
 
   final CalculatorViewModel viewModel;
+
+  Color _swatchColor(VinylType type) {
+    return switch (type) {
+      VinylType.gloss => const Color(0xFFE53935),
+      VinylType.matte => const Color(0xFF455A64),
+      VinylType.satin => const Color(0xFF90A4AE),
+      VinylType.colorShift => const Color(0xFF8E24AA),
+      VinylType.chrome => const Color(0xFFCFD8DC),
+      VinylType.ppf => const Color(0xFF29B6F6),
+    };
+  }
 
   @override
   Widget build(BuildContext context) {
@@ -29,17 +40,21 @@ class QuoteSectionCard extends StatelessWidget {
           children: [
             Row(
               children: [
-                Text(
-                  'Estimador de costos por vinilo',
-                  style: theme.textTheme.titleSmall?.copyWith(
-                    fontWeight: FontWeight.bold,
+                Icon(Icons.receipt_long_outlined,
+                    size: 18, color: scheme.primary),
+                const SizedBox(width: 6),
+                Expanded(
+                  child: Text(
+                    'Estimador de costos por vinilo',
+                    style: theme.textTheme.titleSmall?.copyWith(
+                      fontWeight: FontWeight.w700,
+                    ),
                   ),
                 ),
-                const Spacer(),
                 Text(
-                  '\$${quote.totalUsd.toStringAsFixed(2)} USD',
+                  '\$${quote.totalUsd.toStringAsFixed(0)} USD',
                   style: theme.textTheme.titleMedium?.copyWith(
-                    fontWeight: FontWeight.w800,
+                    fontWeight: FontWeight.w900,
                     color: scheme.primary,
                   ),
                 ),
@@ -50,9 +65,22 @@ class QuoteSectionCard extends StatelessWidget {
               spacing: 8,
               runSpacing: 6,
               children: VinylType.values.map((type) {
+                final isSelected = viewModel.vinylType == type;
                 return ChoiceChip(
+                  avatar: Container(
+                    width: 14,
+                    height: 14,
+                    decoration: BoxDecoration(
+                      color: _swatchColor(type),
+                      shape: BoxShape.circle,
+                      border: Border.all(
+                        color: Colors.white.withValues(alpha: 0.7),
+                        width: 1,
+                      ),
+                    ),
+                  ),
                   label: Text(type.label),
-                  selected: viewModel.vinylType == type,
+                  selected: isSelected,
                   onSelected: (_) => viewModel.setVinylType(type),
                 );
               }).toList(),
@@ -69,7 +97,7 @@ class QuoteSectionCard extends StatelessWidget {
               children: [
                 Expanded(
                   child: _CostChip(
-                    label: 'Material',
+                    label: 'Vinilo estimado',
                     value: '\$${quote.materialCostUsd.toStringAsFixed(2)}',
                   ),
                 ),
@@ -79,7 +107,7 @@ class QuoteSectionCard extends StatelessWidget {
                     label: 'Mano de obra',
                     value: quote.laborCostUsd > 0
                         ? '\$${quote.laborCostUsd.toStringAsFixed(2)}'
-                        : 'Sin incluir',
+                        : 'Opcional',
                   ),
                 ),
               ],
@@ -89,7 +117,7 @@ class QuoteSectionCard extends StatelessWidget {
               children: [
                 OutlinedButton.icon(
                   onPressed: viewModel.applySuggestedLabor,
-                  icon: const Icon(Icons.auto_fix_high, size: 18),
+                  icon: const Icon(Icons.auto_fix_high, size: 17),
                   label: const Text('Sugerir M.O.'),
                 ),
                 const SizedBox(width: 8),
@@ -122,22 +150,27 @@ class _CostChip extends StatelessWidget {
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
     return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 8),
+      padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 9),
       decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.55),
-        borderRadius: BorderRadius.circular(10),
+        color: scheme.surfaceContainerHighest.withValues(alpha: 0.5),
+        borderRadius: BorderRadius.circular(12),
       ),
       child: Column(
         crossAxisAlignment: CrossAxisAlignment.start,
         children: [
-          Text(label, style: Theme.of(context).textTheme.labelSmall),
+          Text(
+            label,
+            style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                  color: scheme.onSurfaceVariant,
+                ),
+          ),
           const SizedBox(height: 2),
           Text(
             value,
             style: Theme.of(context)
                 .textTheme
                 .titleSmall
-                ?.copyWith(fontWeight: FontWeight.bold),
+                ?.copyWith(fontWeight: FontWeight.w800),
           ),
         ],
       ),

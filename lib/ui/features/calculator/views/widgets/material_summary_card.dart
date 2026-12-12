@@ -2,8 +2,8 @@ import 'package:material_ui/material_ui.dart';
 import 'package:wrap_calc_us/domain/models/unit_system.dart';
 import 'package:wrap_calc_us/domain/models/wrap_estimate.dart';
 
-/// Highlighted summary card displaying the recommended vinyl roll order length,
-/// roll count equivalent, and net vs gross surface breakdown.
+/// Highlighted hero summary card displaying the exact vinyl material to buy,
+/// plain-language roll guidance, and net vs gross surface breakdown.
 class MaterialSummaryCard extends StatelessWidget {
   const MaterialSummaryCard({
     super.key,
@@ -33,9 +33,37 @@ class MaterialSummaryCard extends StatelessWidget {
         ? '${estimate.standardRollLengthFt.toStringAsFixed(0)} ft'
         : '${UnitSystem.feetToMeters(estimate.standardRollLengthFt).toStringAsFixed(1)} m';
 
-    return Card(
-      color: scheme.primaryContainer,
-      shape: RoundedRectangleBorder(borderRadius: BorderRadius.circular(20)),
+    final String rollHeadline;
+    final String rollSubline;
+    if (estimate.recommendedOrderFeet <= 0) {
+      rollHeadline = '0 rollos';
+      rollSubline = 'Elige al menos 1 zona';
+    } else if (estimate.fullRollsNeeded <= 1.0) {
+      final pctOfRoll = (estimate.fullRollsNeeded * 100).round();
+      rollHeadline = 'Cabe en 1 rollo';
+      rollSubline = '$pctOfRoll% de rollo ($fullRollLengthLabel)';
+    } else {
+      final wholeRolls = estimate.fullRollsNeeded.ceil();
+      rollHeadline = '$wholeRolls rollos';
+      rollSubline =
+          '${estimate.fullRollsNeeded.toStringAsFixed(1)} × $fullRollLengthLabel';
+    }
+
+    return Container(
+      decoration: BoxDecoration(
+        gradient: LinearGradient(
+          colors: [
+            scheme.primaryContainer,
+            scheme.primaryContainer.withValues(alpha: 0.75),
+          ],
+          begin: Alignment.topLeft,
+          end: Alignment.bottomRight,
+        ),
+        borderRadius: BorderRadius.circular(22),
+        border: Border.all(
+          color: scheme.primary.withValues(alpha: 0.25),
+        ),
+      ),
       child: Padding(
         padding: const EdgeInsets.all(20),
         child: Column(
@@ -51,9 +79,10 @@ class MaterialSummaryCard extends StatelessWidget {
                       Text(
                         'MATERIAL RECOMENDADO A PEDIR',
                         style: theme.textTheme.labelSmall?.copyWith(
-                          letterSpacing: 0.8,
-                          fontWeight: FontWeight.bold,
-                          color: scheme.onPrimaryContainer.withValues(alpha: 0.8),
+                          letterSpacing: 0.7,
+                          fontWeight: FontWeight.w800,
+                          color:
+                              scheme.onPrimaryContainer.withValues(alpha: 0.75),
                         ),
                       ),
                       const SizedBox(height: 4),
@@ -61,38 +90,44 @@ class MaterialSummaryCard extends StatelessWidget {
                         recommendedDisplay,
                         style: theme.textTheme.displaySmall?.copyWith(
                           fontWeight: FontWeight.w900,
+                          height: 1.05,
                           color: scheme.onPrimaryContainer,
                         ),
                       ),
+                      const SizedBox(height: 4),
                       Text(
                         'Rollo de ${unitSystem.formatRollWidth(estimate.rollWidthIn)} de ancho (cálculo exacto: $exactLinearDisplay)',
                         style: theme.textTheme.bodySmall?.copyWith(
-                          color: scheme.onPrimaryContainer.withValues(alpha: 0.85),
+                          color:
+                              scheme.onPrimaryContainer.withValues(alpha: 0.85),
                         ),
                       ),
                     ],
                   ),
                 ),
+                const SizedBox(width: 10),
                 Container(
                   padding: const EdgeInsets.symmetric(
                     horizontal: 12,
-                    vertical: 8,
+                    vertical: 10,
                   ),
                   decoration: BoxDecoration(
                     color: scheme.primary,
                     borderRadius: BorderRadius.circular(14),
                   ),
                   child: Column(
+                    crossAxisAlignment: CrossAxisAlignment.end,
                     children: [
                       Text(
-                        estimate.fullRollsNeeded.toStringAsFixed(2),
-                        style: theme.textTheme.titleLarge?.copyWith(
-                          fontWeight: FontWeight.bold,
+                        rollHeadline,
+                        style: theme.textTheme.titleSmall?.copyWith(
+                          fontWeight: FontWeight.w800,
                           color: scheme.onPrimary,
                         ),
                       ),
+                      const SizedBox(height: 2),
                       Text(
-                        'rollos ($fullRollLengthLabel)',
+                        rollSubline,
                         style: theme.textTheme.labelSmall?.copyWith(
                           color: scheme.onPrimary.withValues(alpha: 0.9),
                         ),
@@ -103,33 +138,38 @@ class MaterialSummaryCard extends StatelessWidget {
               ],
             ),
             const SizedBox(height: 16),
-            Divider(color: scheme.onPrimaryContainer.withValues(alpha: 0.2)),
-            const SizedBox(height: 10),
-            Row(
-              children: [
-                Expanded(
-                  child: _MetricTile(
-                    label: 'Superficie neta',
-                    value: unitSystem.formatArea(estimate.netAreaSqFt),
-                    color: scheme.onPrimaryContainer,
+            Container(
+              padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+              decoration: BoxDecoration(
+                color: scheme.surface.withValues(alpha: 0.32),
+                borderRadius: BorderRadius.circular(14),
+              ),
+              child: Row(
+                children: [
+                  Expanded(
+                    child: _MetricTile(
+                      label: 'Área real',
+                      value: unitSystem.formatArea(estimate.netAreaSqFt),
+                      color: scheme.onPrimaryContainer,
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: _MetricTile(
-                    label: 'Desperdicio (+$wastePct%)',
-                    value: unitSystem.formatArea(estimate.wasteAreaSqFt),
-                    color: scheme.onPrimaryContainer,
+                  Expanded(
+                    child: _MetricTile(
+                      label: 'Extra (+$wastePct%)',
+                      value: unitSystem.formatArea(estimate.wasteAreaSqFt),
+                      color: scheme.onPrimaryContainer,
+                    ),
                   ),
-                ),
-                Expanded(
-                  child: _MetricTile(
-                    label: 'Total bruto',
-                    value: unitSystem.formatArea(estimate.grossAreaSqFt),
-                    color: scheme.onPrimaryContainer,
-                    bold: true,
+                  Expanded(
+                    child: _MetricTile(
+                      label: 'Total bruto',
+                      value: unitSystem.formatArea(estimate.grossAreaSqFt),
+                      color: scheme.onPrimaryContainer,
+                      bold: true,
+                    ),
                   ),
-                ),
-              ],
+                ],
+              ),
             ),
           ],
         ),

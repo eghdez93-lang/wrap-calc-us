@@ -145,8 +145,9 @@ void main() {
     await tester.pumpWidget(WrapCalcApp(repository: repo));
     await tester.pumpAndSettle();
 
-    // Clean Home shows search bar, 4 filters, and empty recent queries (not full list).
+    // Clean Home shows greeting, search bar, 4 filters, and empty recents with quick starters.
     expect(find.text('WrapCalc USA'), findsOneWidget);
+    expect(find.text('¿Qué auto vas a wrapear?'), findsOneWidget);
     expect(find.text('Marca'), findsOneWidget);
     expect(find.text('Modelo'), findsOneWidget);
     expect(find.text('Año'), findsOneWidget);
@@ -154,18 +155,21 @@ void main() {
     expect(find.text('Consultas recientes'), findsOneWidget);
     expect(find.text('Aún no hay consultas recientes'), findsOneWidget);
 
-    // Search for "Camry" and select it.
-    await tester.enterText(find.byType(TextField).first, 'Camry');
+    // Tap quick-starter chip "Camry" and select Toyota Camry.
+    await tester.ensureVisible(find.text('Camry'));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Camry'));
     await tester.pumpAndSettle();
 
     expect(find.text('Toyota Camry'), findsOneWidget);
     await tester.tap(find.text('Toyota Camry'));
     await tester.pumpAndSettle();
 
-    // Navigates straight into Calculator screen with quote card.
+    // Navigates straight into Calculator screen with hero card & interactive blueprint.
     expect(find.text('Calculador de Wrapping'), findsOneWidget);
     expect(find.text('MATERIAL RECOMENDADO A PEDIR'), findsOneWidget);
-    expect(find.text('Estimador de costos por vinilo'), findsOneWidget);
+    expect(find.text('Mapa de zonas a wrapear'), findsOneWidget);
+    expect(find.text('100% cobertura exterior'), findsOneWidget);
 
     // Toggle unit system from Imperial to Metric.
     await tester.tap(find.text('ft / in').last);
@@ -173,6 +177,20 @@ void main() {
 
     expect(find.text('m / mm'), findsWidgets);
     expect(find.textContaining('m²'), findsWidgets);
+
+    // Scroll down to verify quote estimator card is present.
+    final calcScrollable = find
+        .descendant(
+          of: find.byType(ListView).last,
+          matching: find.byType(Scrollable),
+        )
+        .first;
+    await tester.scrollUntilVisible(
+      find.text('Estimador de costos por vinilo'),
+      300,
+      scrollable: calcScrollable,
+    );
+    expect(find.text('Estimador de costos por vinilo'), findsOneWidget);
 
     // Return to Inicio tab, clear search, and verify Toyota Camry appears in Consultas recientes.
     await tester.tap(find.text('Inicio'));
