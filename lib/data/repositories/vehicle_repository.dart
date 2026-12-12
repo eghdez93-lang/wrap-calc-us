@@ -72,6 +72,17 @@ class VehicleRepository {
   Future<List<int>> getAvailableYears({String? make, String? model}) =>
       _store.getAvailableYears(make: make, model: model);
 
+  Future<List<BodyStyle>> getAvailableBodyStyles({
+    String? make,
+    String? model,
+    int? year,
+  }) =>
+      _store.getAvailableBodyStyles(
+        make: make,
+        model: model,
+        year: year,
+      );
+
   Future<List<Vehicle>> searchVehicles({
     String? query,
     String? make,

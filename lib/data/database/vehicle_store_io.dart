@@ -100,6 +100,45 @@ class SqliteVehicleStore implements VehicleStore {
   }
 
   @override
+  Future<List<BodyStyle>> getAvailableBodyStyles({
+    String? make,
+    String? model,
+    int? year,
+  }) async {
+    final db = await _database.database;
+    final clauses = <String>[];
+    final args = <Object?>[];
+
+    if (make != null && make.trim().isNotEmpty) {
+      clauses.add('LOWER(make) = LOWER(?)');
+      args.add(make.trim());
+    }
+    if (model != null && model.trim().isNotEmpty) {
+      clauses.add('LOWER(model) = LOWER(?)');
+      args.add(model.trim());
+    }
+    if (year != null) {
+      clauses.add('year_start <= ? AND year_end >= ?');
+      args.addAll([year, year]);
+    }
+
+    final rows = await db.query(
+      AppDatabase.tableVehicles,
+      distinct: true,
+      columns: ['body_style'],
+      where: clauses.isEmpty ? null : clauses.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+    );
+
+    final styles = rows
+        .map((r) => BodyStyle.fromCode(r['body_style'] as String))
+        .toSet()
+        .toList()
+      ..sort((a, b) => a.index.compareTo(b.index));
+    return styles;
+  }
+
+  @override
   Future<List<Vehicle>> searchVehicles({
     String? query,
     String? make,

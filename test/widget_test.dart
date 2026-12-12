@@ -64,6 +64,24 @@ class _FakeVehicleRepository extends VehicleRepository {
   }
 
   @override
+  Future<List<BodyStyle>> getAvailableBodyStyles({
+    String? make,
+    String? model,
+    int? year,
+  }) async {
+    final styles = <BodyStyle>{};
+    for (final v in _items) {
+      if (make != null && v.make.toLowerCase() != make.toLowerCase()) continue;
+      if (model != null && v.model.toLowerCase() != model.toLowerCase()) {
+        continue;
+      }
+      if (year != null && (v.yearStart > year || v.yearEnd < year)) continue;
+      styles.add(v.bodyStyle);
+    }
+    return styles.toList()..sort((a, b) => a.index.compareTo(b.index));
+  }
+
+  @override
   Future<List<Vehicle>> searchVehicles({
     String? query,
     String? make,
@@ -154,6 +172,25 @@ void main() {
     expect(find.text('Estilo'), findsOneWidget);
     expect(find.text('Consultas recientes'), findsOneWidget);
     expect(find.text('Aún no hay consultas recientes'), findsOneWidget);
+
+    // Selecting Marca "Tesla" restricts Estilo strictly to Tesla's body styles.
+    await tester.tap(find.text('Marca'));
+    await tester.pumpAndSettle();
+    await tester.enterText(find.byType(TextField).last, 'Tesla');
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Tesla').last);
+    await tester.pumpAndSettle();
+
+    await tester.tap(find.text('Estilo'));
+    await tester.pumpAndSettle();
+    expect(find.text('Sedán'), findsWidgets);
+    expect(find.text('Minivan'), findsNothing);
+    expect(find.text('Convertible'), findsNothing);
+    // Close picker and reset filters.
+    await tester.tapAt(const Offset(10, 10));
+    await tester.pumpAndSettle();
+    await tester.tap(find.text('Limpiar filtros'));
+    await tester.pumpAndSettle();
 
     // Tap quick-starter chip "Camry" and select Toyota Camry.
     await tester.ensureVisible(find.text('Camry'));

@@ -15,6 +15,11 @@ abstract class VehicleStore {
   Future<List<String>> getDistinctMakes();
   Future<List<String>> getDistinctModels({String? make});
   Future<List<int>> getAvailableYears({String? make, String? model});
+  Future<List<BodyStyle>> getAvailableBodyStyles({
+    String? make,
+    String? model,
+    int? year,
+  });
   Future<List<Vehicle>> searchVehicles({
     String? query,
     String? make,

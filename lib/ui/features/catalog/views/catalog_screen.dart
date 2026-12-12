@@ -339,17 +339,25 @@ class _CatalogScreenState extends State<CatalogScreen> {
                                     icon: Icons.category_outlined,
                                     label: 'Estilo',
                                     value: catalogVm.selectedBodyStyle?.label,
-                                    onTap: () =>
-                                        _showSearchablePickerSheet<BodyStyle>(
-                                      title: 'Elegir estilo',
-                                      items: BodyStyle.values,
-                                      currentValue: catalogVm.selectedBodyStyle,
-                                      labelBuilder: (s) => s.label,
-                                      onSelected:
-                                          catalogVm.setSelectedBodyStyle,
-                                      enableSearch: false,
-                                    ),
-                                    onClear: catalogVm.selectedBodyStyle != null
+                                    isLocked:
+                                        catalogVm.isBodyStyleLockedToSingle,
+                                    onTap: catalogVm.isBodyStyleLockedToSingle
+                                        ? null
+                                        : () =>
+                                            _showSearchablePickerSheet<BodyStyle>(
+                                              title: 'Estilos disponibles',
+                                              items:
+                                                  catalogVm.availableBodyStyles,
+                                              currentValue:
+                                                  catalogVm.selectedBodyStyle,
+                                              labelBuilder: (s) => s.label,
+                                              onSelected: catalogVm
+                                                  .setSelectedBodyStyle,
+                                              enableSearch: false,
+                                            ),
+                                    onClear: catalogVm.selectedBodyStyle !=
+                                                null &&
+                                            !catalogVm.isBodyStyleLockedToSingle
                                         ? () => catalogVm
                                             .setSelectedBodyStyle(null)
                                         : null,
@@ -722,13 +730,15 @@ class _FilterDropdownTile extends StatelessWidget {
     required this.value,
     required this.onTap,
     this.onClear,
+    this.isLocked = false,
   });
 
   final IconData icon;
   final String label;
   final String? value;
-  final VoidCallback onTap;
+  final VoidCallback? onTap;
   final VoidCallback? onClear;
+  final bool isLocked;
 
   @override
   Widget build(BuildContext context) {
@@ -787,7 +797,9 @@ class _FilterDropdownTile extends StatelessWidget {
                 ],
               ),
             ),
-            if (hasValue && onClear != null)
+            if (isLocked && hasValue)
+              Icon(Icons.check_circle_outline, size: 17, color: scheme.primary)
+            else if (hasValue && onClear != null)
               GestureDetector(
                 onTap: onClear,
                 child: Padding(

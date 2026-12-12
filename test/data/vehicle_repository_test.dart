@@ -152,6 +152,26 @@ Polestar,3,2025,2026,Long Range,midsize_suv,192.9,77.5,63.5
     );
     expect(camryYears, contains(2025));
 
+    final teslaStyles = await repository.getAvailableBodyStyles(make: 'Tesla');
+    expect(
+      teslaStyles,
+      containsAll([
+        BodyStyle.sedan,
+        BodyStyle.compactSuv,
+        BodyStyle.midsizeSuv,
+        BodyStyle.fullSizePickup,
+      ]),
+    );
+    expect(teslaStyles, isNot(contains(BodyStyle.minivan)));
+    expect(teslaStyles, isNot(contains(BodyStyle.convertible)));
+
+    final camryStyles = await repository.getAvailableBodyStyles(
+      make: 'Toyota',
+      model: 'Camry',
+      year: 2025,
+    );
+    expect(camryStyles, equals([BodyStyle.sedan]));
+
     final matches = await repository.searchVehicles(
       make: 'Toyota',
       model: 'Camry',

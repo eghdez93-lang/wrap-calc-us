@@ -127,6 +127,32 @@ class WebVehicleStore implements VehicleStore {
   }
 
   @override
+  Future<List<BodyStyle>> getAvailableBodyStyles({
+    String? make,
+    String? model,
+    int? year,
+  }) async {
+    final styles = <BodyStyle>{};
+    for (final v in _ensureLoaded()) {
+      if (make != null &&
+          make.trim().isNotEmpty &&
+          v.make.toLowerCase() != make.trim().toLowerCase()) {
+        continue;
+      }
+      if (model != null &&
+          model.trim().isNotEmpty &&
+          v.model.toLowerCase() != model.trim().toLowerCase()) {
+        continue;
+      }
+      if (year != null && (v.yearStart > year || v.yearEnd < year)) {
+        continue;
+      }
+      styles.add(v.bodyStyle);
+    }
+    return styles.toList()..sort((a, b) => a.index.compareTo(b.index));
+  }
+
+  @override
   Future<List<Vehicle>> searchVehicles({
     String? query,
     String? make,

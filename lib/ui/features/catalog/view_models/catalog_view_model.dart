@@ -5,7 +5,8 @@ import 'package:wrap_calc_us/domain/models/body_style.dart';
 import 'package:wrap_calc_us/domain/models/vehicle.dart';
 
 /// ViewModel managing the Home screen search bar, cascading 4-filter selectors
-/// (Make, Model, Year, BodyStyle), recent queries, CRUD, CSV, and NHTSA API.
+/// (Make -> Model -> Year -> Available BodyStyles), recent queries, CRUD, CSV,
+/// and NHTSA API.
 class CatalogViewModel extends ChangeNotifier {
   CatalogViewModel({required this._repository});
 
@@ -26,6 +27,9 @@ class CatalogViewModel extends ChangeNotifier {
   List<int> _years = const [];
   List<int> get years => _years;
 
+  List<BodyStyle> _availableBodyStyles = BodyStyle.values;
+  List<BodyStyle> get availableBodyStyles => _availableBodyStyles;
+
   int _totalCount = 0;
   int get totalCount => _totalCount;
 
@@ -43,6 +47,16 @@ class CatalogViewModel extends ChangeNotifier {
 
   BodyStyle? _selectedBodyStyle;
   BodyStyle? get selectedBodyStyle => _selectedBodyStyle;
+
+  bool _bodyStyleAutoSelected = false;
+
+  /// True when the current make/model/year combination uniquely determines a
+  /// single body style, so no other style options exist to switch to.
+  bool get isBodyStyleLockedToSingle =>
+      (_selectedMake != null ||
+          _selectedModel != null ||
+          _selectedYear != null) &&
+      _availableBodyStyles.length == 1;
 
   bool get hasActiveFilter =>
       _searchQuery.trim().isNotEmpty ||
@@ -93,6 +107,7 @@ class CatalogViewModel extends ChangeNotifier {
       make: _selectedMake,
       model: _selectedModel,
     );
+    await _syncAvailableBodyStyles();
     _totalCount = await _repository.getVehicleCount();
     _recentVehicles = await _repository.getRecentVehicles();
     _vehicles = await _repository.searchVehicles(
@@ -102,6 +117,35 @@ class CatalogViewModel extends ChangeNotifier {
       year: _selectedYear,
       bodyStyle: _selectedBodyStyle,
     );
+  }
+
+  /// Refreshes [_availableBodyStyles] based on current Make, Model, and Year.
+  ///
+  /// Drops invalid style selections and auto-selects when a make/model/year
+  /// uniquely maps to a single style.
+  Future<void> _syncAvailableBodyStyles() async {
+    _availableBodyStyles = await _repository.getAvailableBodyStyles(
+      make: _selectedMake,
+      model: _selectedModel,
+      year: _selectedYear,
+    );
+
+    final hasParentFilter = _selectedMake != null ||
+        _selectedModel != null ||
+        _selectedYear != null;
+
+    if (hasParentFilter && _availableBodyStyles.length == 1) {
+      _selectedBodyStyle = _availableBodyStyles.first;
+      _bodyStyleAutoSelected = true;
+    } else {
+      if (_bodyStyleAutoSelected) {
+        _selectedBodyStyle = null;
+        _bodyStyleAutoSelected = false;
+      } else if (_selectedBodyStyle != null &&
+          !_availableBodyStyles.contains(_selectedBodyStyle)) {
+        _selectedBodyStyle = null;
+      }
+    }
   }
 
   Future<void> setSearchQuery(String query) async {
@@ -119,6 +163,7 @@ class CatalogViewModel extends ChangeNotifier {
     if (_selectedYear != null && !_years.contains(_selectedYear)) {
       _selectedYear = null;
     }
+    await _syncAvailableBodyStyles();
     await _refreshFilteredList();
   }
 
@@ -133,18 +178,22 @@ class CatalogViewModel extends ChangeNotifier {
     if (_selectedYear != null && !_years.contains(_selectedYear)) {
       _selectedYear = null;
     }
+    await _syncAvailableBodyStyles();
     await _refreshFilteredList();
   }
 
   Future<void> setSelectedYear(int? year) async {
     if (_selectedYear == year) return;
     _selectedYear = year;
+    await _syncAvailableBodyStyles();
     await _refreshFilteredList();
   }
 
   Future<void> setSelectedBodyStyle(BodyStyle? style) async {
+    if (style != null && !_availableBodyStyles.contains(style)) return;
     if (_selectedBodyStyle == style) return;
     _selectedBodyStyle = style;
+    _bodyStyleAutoSelected = false;
     await _refreshFilteredList();
   }
 
@@ -154,8 +203,10 @@ class CatalogViewModel extends ChangeNotifier {
     _selectedModel = null;
     _selectedYear = null;
     _selectedBodyStyle = null;
+    _bodyStyleAutoSelected = false;
     _models = await _repository.getDistinctModels();
     _years = await _repository.getAvailableYears();
+    _availableBodyStyles = await _repository.getAvailableBodyStyles();
     await _refreshFilteredList();
   }
 
