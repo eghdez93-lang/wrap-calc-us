@@ -14,7 +14,8 @@ class AppDatabase {
   });
 
   static const String tableVehicles = 'vehicles';
-  static const int _schemaVersion = 1;
+  static const String tableRecentQueries = 'recent_queries';
+  static const int _schemaVersion = 2;
   static bool _ffiInitialized = false;
 
   final String? databasePath;
@@ -54,6 +55,7 @@ class AppDatabase {
       path,
       version: _schemaVersion,
       onCreate: _onCreate,
+      onUpgrade: _onUpgrade,
     );
     _db = opened;
     return opened;
@@ -88,6 +90,23 @@ class AppDatabase {
     await db.execute('''
       CREATE INDEX idx_vehicles_body_style
       ON $tableVehicles (body_style)
+    ''');
+
+    await _createRecentQueriesTable(db);
+  }
+
+  Future<void> _onUpgrade(Database db, int oldVersion, int newVersion) async {
+    if (oldVersion < 2) {
+      await _createRecentQueriesTable(db);
+    }
+  }
+
+  Future<void> _createRecentQueriesTable(Database db) async {
+    await db.execute('''
+      CREATE TABLE IF NOT EXISTS $tableRecentQueries (
+        vehicle_id INTEGER PRIMARY KEY,
+        queried_at TEXT NOT NULL
+      )
     ''');
   }
 

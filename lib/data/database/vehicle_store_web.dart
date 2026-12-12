@@ -8,8 +8,10 @@ import 'package:wrap_calc_us/domain/models/vehicle.dart';
 /// Browser `localStorage`-backed [VehicleStore] for Flutter Web.
 class WebVehicleStore implements VehicleStore {
   static const String _storageKey = 'wrap_calc_us_vehicles_v1';
+  static const String _recentsKey = 'wrap_calc_us_recents_v1';
 
   List<Vehicle>? _cache;
+  List<int>? _recentIds;
   int _nextId = 1;
 
   List<Vehicle> _ensureLoaded() {
@@ -37,6 +39,20 @@ class WebVehicleStore implements VehicleStore {
     return _cache!;
   }
 
+  List<int> _ensureRecentsLoaded() {
+    if (_recentIds != null) return _recentIds!;
+    final raw = web.window.localStorage.getItem(_recentsKey);
+    if (raw != null && raw.isNotEmpty) {
+      try {
+        final decoded = jsonDecode(raw) as List<Object?>;
+        _recentIds = decoded.whereType<num>().map((e) => e.toInt()).toList();
+        return _recentIds!;
+      } catch (_) {}
+    }
+    _recentIds = <int>[];
+    return _recentIds!;
+  }
+
   void _persist() {
     final list = _ensureLoaded();
     final encoded = jsonEncode(
@@ -47,6 +63,13 @@ class WebVehicleStore implements VehicleStore {
     } catch (_) {
       // Ignore quota errors in private browsing mode; keep in-memory cache.
     }
+  }
+
+  void _persistRecents() {
+    final recents = _ensureRecentsLoaded();
+    try {
+      web.window.localStorage.setItem(_recentsKey, jsonEncode(recents));
+    } catch (_) {}
   }
 
   @override
@@ -70,9 +93,45 @@ class WebVehicleStore implements VehicleStore {
   }
 
   @override
+  Future<List<String>> getDistinctModels({String? make}) async {
+    final list = _ensureLoaded().where((v) {
+      if (make != null && make.trim().isNotEmpty) {
+        return v.make.toLowerCase() == make.trim().toLowerCase();
+      }
+      return true;
+    });
+    final models = list.map((v) => v.model).toSet().toList()
+      ..sort((a, b) => a.toLowerCase().compareTo(b.toLowerCase()));
+    return models;
+  }
+
+  @override
+  Future<List<int>> getAvailableYears({String? make, String? model}) async {
+    final years = <int>{};
+    for (final v in _ensureLoaded()) {
+      if (make != null &&
+          make.trim().isNotEmpty &&
+          v.make.toLowerCase() != make.trim().toLowerCase()) {
+        continue;
+      }
+      if (model != null &&
+          model.trim().isNotEmpty &&
+          v.model.toLowerCase() != model.trim().toLowerCase()) {
+        continue;
+      }
+      for (var y = v.yearStart; y <= v.yearEnd; y++) {
+        years.add(y);
+      }
+    }
+    return years.toList()..sort((a, b) => b.compareTo(a));
+  }
+
+  @override
   Future<List<Vehicle>> searchVehicles({
     String? query,
     String? make,
+    String? model,
+    int? year,
     BodyStyle? bodyStyle,
   }) async {
     final list = _ensureLoaded();
@@ -86,6 +145,14 @@ class WebVehicleStore implements VehicleStore {
       if (make != null &&
           make.trim().isNotEmpty &&
           v.make.toLowerCase() != make.trim().toLowerCase()) {
+        return false;
+      }
+      if (model != null &&
+          model.trim().isNotEmpty &&
+          v.model.toLowerCase() != model.trim().toLowerCase()) {
+        return false;
+      }
+      if (year != null && (v.yearStart > year || v.yearEnd < year)) {
         return false;
       }
       if (bodyStyle != null && v.bodyStyle != bodyStyle) {
@@ -151,6 +218,10 @@ class WebVehicleStore implements VehicleStore {
     final list = _ensureLoaded();
     list.removeWhere((v) => v.id == id);
     _persist();
+
+    final recents = _ensureRecentsLoaded();
+    recents.remove(id);
+    _persistRecents();
   }
 
   @override
@@ -158,6 +229,42 @@ class WebVehicleStore implements VehicleStore {
     for (final v in vehicles) {
       await upsertVehicle(v);
     }
+  }
+
+  @override
+  Future<void> recordRecentVehicle(int vehicleId) async {
+    final recents = _ensureRecentsLoaded();
+    recents.remove(vehicleId);
+    recents.insert(0, vehicleId);
+    if (recents.length > 20) {
+      recents.removeRange(20, recents.length);
+    }
+    _persistRecents();
+  }
+
+  @override
+  Future<List<Vehicle>> getRecentVehicles({int limit = 8}) async {
+    final list = _ensureLoaded();
+    final byId = <int, Vehicle>{
+      for (final v in list)
+        if (v.id != null) v.id!: v,
+    };
+    final recents = _ensureRecentsLoaded();
+    final out = <Vehicle>[];
+    for (final id in recents) {
+      final match = byId[id];
+      if (match != null) {
+        out.add(match);
+        if (out.length >= limit) break;
+      }
+    }
+    return out;
+  }
+
+  @override
+  Future<void> clearRecentVehicles() async {
+    _recentIds = <int>[];
+    _persistRecents();
   }
 
   @override

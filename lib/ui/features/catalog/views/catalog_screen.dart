@@ -9,8 +9,10 @@ import 'package:wrap_calc_us/ui/features/catalog/views/csv_import_export_sheet.d
 import 'package:wrap_calc_us/ui/features/catalog/views/nhtsa_search_sheet.dart';
 import 'package:wrap_calc_us/ui/features/catalog/views/vehicle_form_sheet.dart';
 
-/// Main catalog screen browsing local SQLite US vehicles with search,
-/// body-style filters, NHTSA lookup, manual CRUD, and CSV import/export.
+/// Clean, focused Home screen displaying only:
+/// - Search bar
+/// - 4 structured filters (Marca, Modelo, Año, Estilo)
+/// - Recent queries by default (or compact matching results when searching/filtering)
 class CatalogScreen extends StatefulWidget {
   const CatalogScreen({
     super.key,
@@ -56,28 +58,77 @@ class _CatalogScreenState extends State<CatalogScreen> {
     );
   }
 
-  Future<void> _confirmDelete(Vehicle vehicle) async {
-    final confirmed = await showDialog<bool>(
+  Future<void> _showPickerSheet<T>({
+    required String title,
+    required List<T> items,
+    required T? currentValue,
+    required String Function(T) labelBuilder,
+    required ValueChanged<T?> onSelected,
+  }) async {
+    final chosen = await showModalBottomSheet<Object?>(
       context: context,
-      builder: (context) => AlertDialog(
-        title: const Text('Eliminar vehículo'),
-        content: Text('¿Eliminar ${vehicle.displayName} de tu base local?'),
-        actions: [
-          TextButton(
-            onPressed: () => Navigator.pop(context, false),
-            child: const Text('Cancelar'),
+      showDragHandle: true,
+      useSafeArea: true,
+      builder: (context) {
+        return SafeArea(
+          child: Column(
+            mainAxisSize: MainAxisSize.min,
+            children: [
+              Padding(
+                padding: const EdgeInsets.fromLTRB(20, 4, 20, 12),
+                child: Row(
+                  children: [
+                    Text(
+                      title,
+                      style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                    const Spacer(),
+                    if (currentValue != null)
+                      TextButton(
+                        onPressed: () => Navigator.pop(context, _clearSentinel),
+                        child: const Text('Todos'),
+                      ),
+                  ],
+                ),
+              ),
+              const Divider(height: 1),
+              Flexible(
+                child: ListView.builder(
+                  shrinkWrap: true,
+                  itemCount: items.length,
+                  itemBuilder: (context, index) {
+                    final item = items[index];
+                    final selected = item == currentValue;
+                    return ListTile(
+                      title: Text(labelBuilder(item)),
+                      trailing: selected
+                          ? Icon(
+                              Icons.check,
+                              color: Theme.of(context).colorScheme.primary,
+                            )
+                          : null,
+                      onTap: () => Navigator.pop(context, item),
+                    );
+                  },
+                ),
+              ),
+            ],
           ),
-          FilledButton(
-            onPressed: () => Navigator.pop(context, true),
-            child: const Text('Eliminar'),
-          ),
-        ],
-      ),
+        );
+      },
     );
-    if (confirmed == true && vehicle.id != null) {
-      await widget.catalogViewModel.deleteVehicle(vehicle.id!);
+
+    if (chosen == null) return;
+    if (identical(chosen, _clearSentinel)) {
+      onSelected(null);
+    } else {
+      onSelected(chosen as T);
     }
   }
+
+  static const Object _clearSentinel = Object();
 
   @override
   Widget build(BuildContext context) {
@@ -88,382 +139,498 @@ class _CatalogScreenState extends State<CatalogScreen> {
       listenable: Listenable.merge([catalogVm, calcVm]),
       builder: (context, _) {
         final unit = calcVm.unitSystem;
+        final showResults = catalogVm.hasActiveFilter;
+
         return Scaffold(
           appBar: AppBar(
-            title: Column(
-              crossAxisAlignment: CrossAxisAlignment.start,
-              children: [
-                const Text(
-                  'WrapCalc USA',
-                  style: TextStyle(fontWeight: FontWeight.bold),
-                ),
-                Text(
-                  '${catalogVm.totalCount} modelos en catálogo local',
-                  style: Theme.of(context).textTheme.labelSmall,
-                ),
-              ],
+            title: const Text(
+              'WrapCalc USA',
+              style: TextStyle(fontWeight: FontWeight.bold),
             ),
             actions: [
               UnitToggleButton(
                 unitSystem: unit,
                 onToggle: calcVm.toggleUnitSystem,
               ),
-              IconButton(
-                tooltip: 'Buscar en catálogo oficial NHTSA USA',
-                icon: const Icon(Icons.public),
-                onPressed: () => NhtsaSearchSheet.show(
-                  context,
-                  viewModel: catalogVm,
-                  unitSystem: unit,
-                  onVehicleSaved: widget.onVehicleSelected,
-                ),
-              ),
-              IconButton(
-                tooltip: 'Importar / Exportar CSV',
-                icon: const Icon(Icons.table_chart_outlined),
-                onPressed: () => CsvImportExportSheet.show(
-                  context,
-                  viewModel: catalogVm,
-                ),
-              ),
-            ],
-          ),
-          floatingActionButton: FloatingActionButton.extended(
-            onPressed: () => _openVehicleForm(),
-            icon: const Icon(Icons.add),
-            label: const Text('Agregar auto'),
-          ),
-          body: Column(
-            children: [
-              Padding(
-                padding: const EdgeInsets.fromLTRB(16, 8, 16, 8),
-                child: Row(
-                  children: [
-                    Expanded(
-                      child: TextField(
-                        controller: _searchCtrl,
-                        onChanged: catalogVm.setSearchQuery,
-                        decoration: InputDecoration(
-                          hintText: 'Buscar marca, modelo o año (ej. F-150, Civic, 2024)...',
-                          prefixIcon: const Icon(Icons.search),
-                          suffixIcon: catalogVm.searchQuery.isNotEmpty
-                              ? IconButton(
-                                  icon: const Icon(Icons.clear),
-                                  onPressed: () {
-                                    _searchCtrl.clear();
-                                    catalogVm.setSearchQuery('');
-                                  },
-                                )
-                              : null,
-                          isDense: true,
-                        ),
-                      ),
+              PopupMenuButton<String>(
+                tooltip: 'Más opciones',
+                onSelected: (action) {
+                  switch (action) {
+                    case 'nhtsa':
+                      NhtsaSearchSheet.show(
+                        context,
+                        viewModel: catalogVm,
+                        unitSystem: unit,
+                        onVehicleSaved: widget.onVehicleSelected,
+                      );
+                    case 'add':
+                      _openVehicleForm();
+                    case 'csv':
+                      CsvImportExportSheet.show(
+                        context,
+                        viewModel: catalogVm,
+                      );
+                  }
+                },
+                itemBuilder: (_) => const [
+                  PopupMenuItem(
+                    value: 'nhtsa',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.public),
+                      title: Text('Buscar en NHTSA USA'),
                     ),
-                    const SizedBox(width: 8),
-                    PopupMenuButton<String?>(
-                      tooltip: 'Filtrar por marca',
-                      initialValue: catalogVm.selectedMake,
-                      onSelected: catalogVm.setSelectedMake,
-                      itemBuilder: (context) => [
-                        const PopupMenuItem<String?>(
-                          value: null,
-                          child: Text('Todas las marcas'),
-                        ),
-                        ...catalogVm.makes.map(
-                          (make) => PopupMenuItem<String?>(
-                            value: make,
-                            child: Text(make),
-                          ),
-                        ),
-                      ],
-                      child: Chip(
-                        avatar: const Icon(Icons.filter_list, size: 16),
-                        label: Text(catalogVm.selectedMake ?? 'Marca'),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              SizedBox(
-                height: 42,
-                child: ListView(
-                  scrollDirection: Axis.horizontal,
-                  padding: const EdgeInsets.symmetric(horizontal: 16),
-                  children: [
-                    Padding(
-                      padding: const EdgeInsets.only(right: 8),
-                      child: FilterChip(
-                        label: const Text('Todos'),
-                        selected: catalogVm.selectedBodyStyle == null,
-                        onSelected: (_) => catalogVm.setSelectedBodyStyle(null),
-                      ),
-                    ),
-                    ...BodyStyle.values.map(
-                      (style) => Padding(
-                        padding: const EdgeInsets.only(right: 8),
-                        child: FilterChip(
-                          label: Text(style.label),
-                          selected: catalogVm.selectedBodyStyle == style,
-                          onSelected: (selected) => catalogVm
-                              .setSelectedBodyStyle(selected ? style : null),
-                        ),
-                      ),
-                    ),
-                  ],
-                ),
-              ),
-              const SizedBox(height: 6),
-              Expanded(
-                child: _buildBodyList(context, catalogVm, calcVm, unit),
-              ),
-            ],
-          ),
-        );
-      },
-    );
-  }
-
-  Widget _buildBodyList(
-    BuildContext context,
-    CatalogViewModel catalogVm,
-    CalculatorViewModel calcVm,
-    UnitSystem unit,
-  ) {
-    if (catalogVm.isLoading) {
-      return const Center(child: CircularProgressIndicator());
-    }
-
-    if (catalogVm.errorMessage != null) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Text(
-            catalogVm.errorMessage!,
-            textAlign: TextAlign.center,
-            style: TextStyle(color: Theme.of(context).colorScheme.error),
-          ),
-        ),
-      );
-    }
-
-    if (catalogVm.vehicles.isEmpty) {
-      return Center(
-        child: Padding(
-          padding: const EdgeInsets.all(24),
-          child: Column(
-            mainAxisSize: MainAxisSize.min,
-            children: [
-              const Icon(Icons.directions_car_outlined, size: 52),
-              const SizedBox(height: 12),
-              const Text(
-                'No encontramos modelos con ese filtro en tu base local.',
-                textAlign: TextAlign.center,
-              ),
-              const SizedBox(height: 12),
-              Wrap(
-                spacing: 8,
-                runSpacing: 8,
-                alignment: WrapAlignment.center,
-                children: [
-                  OutlinedButton(
-                    onPressed: () {
-                      _searchCtrl.clear();
-                      catalogVm.clearFilters();
-                    },
-                    child: const Text('Limpiar filtros'),
                   ),
-                  FilledButton.icon(
-                    onPressed: () => NhtsaSearchSheet.show(
-                      context,
-                      viewModel: catalogVm,
-                      unitSystem: unit,
-                      onVehicleSaved: widget.onVehicleSelected,
+                  PopupMenuItem(
+                    value: 'add',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.add_circle_outline),
+                      title: Text('Agregar vehículo manual'),
                     ),
-                    icon: const Icon(Icons.public, size: 18),
-                    label: const Text('Buscar en NHTSA USA'),
+                  ),
+                  PopupMenuItem(
+                    value: 'csv',
+                    child: ListTile(
+                      dense: true,
+                      contentPadding: EdgeInsets.zero,
+                      leading: Icon(Icons.table_chart_outlined),
+                      title: Text('Importar / Exportar CSV'),
+                    ),
                   ),
                 ],
               ),
             ],
           ),
-        ),
-      );
-    }
-
-    return ListView.builder(
-      padding: const EdgeInsets.fromLTRB(16, 4, 16, 92),
-      itemCount: catalogVm.vehicles.length,
-      itemBuilder: (context, index) {
-        final vehicle = catalogVm.vehicles[index];
-        final isSelected = calcVm.selectedVehicle?.id == vehicle.id;
-        final preview = calcVm.quickFullWrapEstimate(vehicle);
-
-        return Padding(
-          padding: const EdgeInsets.only(bottom: 10),
-          child: Card(
-            clipBehavior: Clip.antiAlias,
-            shape: RoundedRectangleBorder(
-              borderRadius: BorderRadius.circular(16),
-              side: BorderSide(
-                color: isSelected
-                    ? Theme.of(context).colorScheme.primary
-                    : Theme.of(context)
-                        .colorScheme
-                        .outlineVariant
-                        .withValues(alpha: 0.5),
-                width: isSelected ? 2 : 1,
-              ),
-            ),
-            child: InkWell(
-              onTap: () => widget.onVehicleSelected(vehicle),
-              child: Padding(
-                padding: const EdgeInsets.all(14),
-                child: Column(
-                  crossAxisAlignment: CrossAxisAlignment.start,
-                  children: [
-                    Row(
-                      crossAxisAlignment: CrossAxisAlignment.start,
-                      children: [
-                        Expanded(
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.start,
-                            children: [
-                              Text(
-                                vehicle.displayName,
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleMedium
-                                    ?.copyWith(fontWeight: FontWeight.bold),
-                              ),
-                              const SizedBox(height: 2),
-                              Text(
-                                vehicle.subtitle,
-                                style: Theme.of(context).textTheme.bodySmall,
-                              ),
-                            ],
-                          ),
-                        ),
-                        Container(
-                          padding: const EdgeInsets.symmetric(
-                            horizontal: 10,
-                            vertical: 6,
-                          ),
-                          decoration: BoxDecoration(
-                            color: Theme.of(context)
-                                .colorScheme
-                                .primaryContainer,
-                            borderRadius: BorderRadius.circular(10),
-                          ),
-                          child: Column(
-                            crossAxisAlignment: CrossAxisAlignment.end,
-                            children: [
-                              Text(
-                                '~${unit.formatRollLength(preview.recommendedOrderFeet.toDouble(), decimals: unit == UnitSystem.imperial ? 0 : 1)}',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .titleSmall
-                                    ?.copyWith(
-                                      fontWeight: FontWeight.bold,
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onPrimaryContainer,
-                                    ),
-                              ),
-                              Text(
-                                'Full wrap ${unit.formatRollWidth(calcVm.rollWidthIn)}',
-                                style: Theme.of(context)
-                                    .textTheme
-                                    .labelSmall
-                                    ?.copyWith(
-                                      color: Theme.of(context)
-                                          .colorScheme
-                                          .onPrimaryContainer,
-                                    ),
-                              ),
-                            ],
-                          ),
-                        ),
-                        PopupMenuButton<String>(
-                          onSelected: (action) {
-                            if (action == 'edit') {
-                              _openVehicleForm(vehicle);
-                            } else if (action == 'delete') {
-                              _confirmDelete(vehicle);
-                            }
-                          },
-                          itemBuilder: (_) => const [
-                            PopupMenuItem(
-                              value: 'edit',
-                              child: ListTile(
-                                dense: true,
-                                leading: Icon(Icons.edit),
-                                title: Text('Editar dimensiones'),
+          body: catalogVm.isLoading
+              ? const Center(child: CircularProgressIndicator())
+              : CustomScrollView(
+                  slivers: [
+                    SliverToBoxAdapter(
+                      child: Padding(
+                        padding: const EdgeInsets.fromLTRB(16, 8, 16, 12),
+                        child: Column(
+                          crossAxisAlignment: CrossAxisAlignment.stretch,
+                          children: [
+                            // Search bar
+                            TextField(
+                              controller: _searchCtrl,
+                              onChanged: catalogVm.setSearchQuery,
+                              decoration: InputDecoration(
+                                hintText: 'Buscar vehículo (ej. Camry, F-150, 2024)...',
+                                prefixIcon: const Icon(Icons.search),
+                                suffixIcon: catalogVm.searchQuery.isNotEmpty
+                                    ? IconButton(
+                                        icon: const Icon(Icons.clear),
+                                        onPressed: () {
+                                          _searchCtrl.clear();
+                                          catalogVm.setSearchQuery('');
+                                        },
+                                      )
+                                    : null,
                               ),
                             ),
-                            PopupMenuItem(
-                              value: 'delete',
-                              child: ListTile(
-                                dense: true,
-                                leading: Icon(Icons.delete_outline),
-                                title: Text('Eliminar'),
-                              ),
+                            const SizedBox(height: 12),
+
+                            // 4 Filters Grid: Marca, Modelo, Año, Estilo
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _FilterDropdownTile(
+                                    label: 'Marca',
+                                    value: catalogVm.selectedMake,
+                                    onTap: () => _showPickerSheet<String>(
+                                      title: 'Seleccionar marca',
+                                      items: catalogVm.makes,
+                                      currentValue: catalogVm.selectedMake,
+                                      labelBuilder: (m) => m,
+                                      onSelected: catalogVm.setSelectedMake,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _FilterDropdownTile(
+                                    label: 'Modelo',
+                                    value: catalogVm.selectedModel,
+                                    onTap: () => _showPickerSheet<String>(
+                                      title: catalogVm.selectedMake == null
+                                          ? 'Seleccionar modelo'
+                                          : 'Modelos de ${catalogVm.selectedMake}',
+                                      items: catalogVm.models,
+                                      currentValue: catalogVm.selectedModel,
+                                      labelBuilder: (m) => m,
+                                      onSelected: catalogVm.setSelectedModel,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 10),
+                            Row(
+                              children: [
+                                Expanded(
+                                  child: _FilterDropdownTile(
+                                    label: 'Año',
+                                    value: catalogVm.selectedYear?.toString(),
+                                    onTap: () => _showPickerSheet<int>(
+                                      title: 'Seleccionar año',
+                                      items: catalogVm.years,
+                                      currentValue: catalogVm.selectedYear,
+                                      labelBuilder: (y) => '$y',
+                                      onSelected: catalogVm.setSelectedYear,
+                                    ),
+                                  ),
+                                ),
+                                const SizedBox(width: 10),
+                                Expanded(
+                                  child: _FilterDropdownTile(
+                                    label: 'Estilo',
+                                    value: catalogVm.selectedBodyStyle?.label,
+                                    onTap: () => _showPickerSheet<BodyStyle>(
+                                      title: 'Seleccionar estilo',
+                                      items: BodyStyle.values,
+                                      currentValue: catalogVm.selectedBodyStyle,
+                                      labelBuilder: (s) => s.label,
+                                      onSelected:
+                                          catalogVm.setSelectedBodyStyle,
+                                    ),
+                                  ),
+                                ),
+                              ],
+                            ),
+                            const SizedBox(height: 16),
+
+                            // Section Header
+                            Row(
+                              children: [
+                                Text(
+                                  showResults
+                                      ? 'Resultados (${catalogVm.vehicles.length})'
+                                      : 'Consultas recientes',
+                                  style: Theme.of(context)
+                                      .textTheme
+                                      .titleSmall
+                                      ?.copyWith(fontWeight: FontWeight.bold),
+                                ),
+                                const Spacer(),
+                                if (showResults)
+                                  TextButton(
+                                    onPressed: () {
+                                      _searchCtrl.clear();
+                                      catalogVm.clearFilters();
+                                    },
+                                    child: const Text('Limpiar filtros'),
+                                  )
+                                else if (catalogVm.recentVehicles.isNotEmpty)
+                                  TextButton(
+                                    onPressed: catalogVm.clearRecentVehicles,
+                                    child: const Text('Borrar historial'),
+                                  ),
+                              ],
                             ),
                           ],
                         ),
-                      ],
+                      ),
                     ),
-                    const SizedBox(height: 10),
-                    Wrap(
-                      spacing: 8,
-                      runSpacing: 6,
-                      children: [
-                        _DimensionPill(
-                          label: 'L',
-                          value: unit.formatVehicleDimension(vehicle.lengthIn),
-                        ),
-                        _DimensionPill(
-                          label: 'A',
-                          value: unit.formatVehicleDimension(vehicle.widthIn),
-                        ),
-                        _DimensionPill(
-                          label: 'H',
-                          value: unit.formatVehicleDimension(vehicle.heightIn),
-                        ),
-                        _DimensionPill(
-                          label: 'Fuente',
-                          value: vehicle.source.label,
-                        ),
-                      ],
-                    ),
+
+                    // Content list: Recent Queries OR Active Search/Filter Results
+                    if (showResults)
+                      ..._buildResultsSlivers(context, catalogVm, calcVm, unit)
+                    else
+                      ..._buildRecentsSlivers(context, catalogVm, calcVm, unit),
                   ],
                 ),
-              ),
-            ),
-          ),
         );
       },
     );
   }
+
+  List<Widget> _buildRecentsSlivers(
+    BuildContext context,
+    CatalogViewModel catalogVm,
+    CalculatorViewModel calcVm,
+    UnitSystem unit,
+  ) {
+    final recents = catalogVm.recentVehicles;
+    if (recents.isEmpty) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Icon(
+                    Icons.history,
+                    size: 44,
+                    color: Theme.of(context).colorScheme.onSurfaceVariant,
+                  ),
+                  const SizedBox(height: 12),
+                  Text(
+                    'Aún no hay consultas recientes',
+                    style: Theme.of(context).textTheme.titleMedium?.copyWith(
+                          fontWeight: FontWeight.w600,
+                        ),
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 6),
+                  Text(
+                    'Usa la barra de búsqueda o selecciona Marca, Modelo, Año o Estilo para estimar un vehículo.',
+                    style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                          color: Theme.of(context).colorScheme.onSurfaceVariant,
+                        ),
+                    textAlign: TextAlign.center,
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ];
+    }
+
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        sliver: SliverList.separated(
+          itemCount: recents.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (context, index) => _CompactVehicleRow(
+            vehicle: recents[index],
+            calcVm: calcVm,
+            unit: unit,
+            onTap: () => widget.onVehicleSelected(recents[index]),
+          ),
+        ),
+      ),
+    ];
+  }
+
+  List<Widget> _buildResultsSlivers(
+    BuildContext context,
+    CatalogViewModel catalogVm,
+    CalculatorViewModel calcVm,
+    UnitSystem unit,
+  ) {
+    if (catalogVm.vehicles.isEmpty) {
+      return [
+        SliverFillRemaining(
+          hasScrollBody: false,
+          child: Center(
+            child: Padding(
+              padding: const EdgeInsets.symmetric(horizontal: 32, vertical: 24),
+              child: Column(
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  const Icon(Icons.search_off, size: 44),
+                  const SizedBox(height: 12),
+                  const Text(
+                    'No se encontraron modelos con esos filtros.',
+                    textAlign: TextAlign.center,
+                  ),
+                  const SizedBox(height: 14),
+                  Wrap(
+                    spacing: 8,
+                    runSpacing: 8,
+                    alignment: WrapAlignment.center,
+                    children: [
+                      OutlinedButton(
+                        onPressed: () {
+                          _searchCtrl.clear();
+                          catalogVm.clearFilters();
+                        },
+                        child: const Text('Limpiar filtros'),
+                      ),
+                      FilledButton.icon(
+                        onPressed: () => NhtsaSearchSheet.show(
+                          context,
+                          viewModel: catalogVm,
+                          unitSystem: unit,
+                          onVehicleSaved: widget.onVehicleSelected,
+                        ),
+                        icon: const Icon(Icons.public, size: 18),
+                        label: const Text('Buscar en NHTSA USA'),
+                      ),
+                    ],
+                  ),
+                ],
+              ),
+            ),
+          ),
+        ),
+      ];
+    }
+
+    return [
+      SliverPadding(
+        padding: const EdgeInsets.fromLTRB(16, 0, 16, 24),
+        sliver: SliverList.separated(
+          itemCount: catalogVm.vehicles.length,
+          separatorBuilder: (_, _) => const SizedBox(height: 8),
+          itemBuilder: (context, index) => _CompactVehicleRow(
+            vehicle: catalogVm.vehicles[index],
+            calcVm: calcVm,
+            unit: unit,
+            onTap: () => widget.onVehicleSelected(catalogVm.vehicles[index]),
+          ),
+        ),
+      ),
+    ];
+  }
 }
 
-class _DimensionPill extends StatelessWidget {
-  const _DimensionPill({required this.label, required this.value});
+class _FilterDropdownTile extends StatelessWidget {
+  const _FilterDropdownTile({
+    required this.label,
+    required this.value,
+    required this.onTap,
+  });
 
   final String label;
-  final String value;
+  final String? value;
+  final VoidCallback onTap;
 
   @override
   Widget build(BuildContext context) {
     final scheme = Theme.of(context).colorScheme;
-    return Container(
-      padding: const EdgeInsets.symmetric(horizontal: 8, vertical: 4),
-      decoration: BoxDecoration(
-        color: scheme.surfaceContainerHighest.withValues(alpha: 0.6),
-        borderRadius: BorderRadius.circular(8),
+    final hasValue = value != null && value!.isNotEmpty;
+
+    return InkWell(
+      onTap: onTap,
+      borderRadius: BorderRadius.circular(12),
+      child: Container(
+        padding: const EdgeInsets.symmetric(horizontal: 12, vertical: 10),
+        decoration: BoxDecoration(
+          color: hasValue
+              ? scheme.primaryContainer.withValues(alpha: 0.45)
+              : Theme.of(context).cardTheme.color,
+          borderRadius: BorderRadius.circular(12),
+          border: Border.all(
+            color: hasValue
+                ? scheme.primary
+                : scheme.outlineVariant.withValues(alpha: 0.6),
+          ),
+        ),
+        child: Row(
+          children: [
+            Expanded(
+              child: Column(
+                crossAxisAlignment: CrossAxisAlignment.start,
+                mainAxisSize: MainAxisSize.min,
+                children: [
+                  Text(
+                    label,
+                    style: Theme.of(context).textTheme.labelSmall?.copyWith(
+                          color: hasValue
+                              ? scheme.primary
+                              : scheme.onSurfaceVariant,
+                        ),
+                  ),
+                  const SizedBox(height: 1),
+                  Text(
+                    hasValue ? value! : 'Todos',
+                    maxLines: 1,
+                    overflow: TextOverflow.ellipsis,
+                    style: Theme.of(context).textTheme.bodyMedium?.copyWith(
+                          fontWeight:
+                              hasValue ? FontWeight.w700 : FontWeight.normal,
+                        ),
+                  ),
+                ],
+              ),
+            ),
+            Icon(
+              Icons.keyboard_arrow_down,
+              size: 20,
+              color: hasValue ? scheme.primary : scheme.onSurfaceVariant,
+            ),
+          ],
+        ),
       ),
-      child: Text(
-        '$label: $value',
-        style: Theme.of(context).textTheme.labelSmall,
+    );
+  }
+}
+
+class _CompactVehicleRow extends StatelessWidget {
+  const _CompactVehicleRow({
+    required this.vehicle,
+    required this.calcVm,
+    required this.unit,
+    required this.onTap,
+  });
+
+  final Vehicle vehicle;
+  final CalculatorViewModel calcVm;
+  final UnitSystem unit;
+  final VoidCallback onTap;
+
+  @override
+  Widget build(BuildContext context) {
+    final preview = calcVm.quickFullWrapEstimate(vehicle);
+    final rollLabel = unit.formatRollLength(
+      preview.recommendedOrderFeet.toDouble(),
+      decimals: unit == UnitSystem.imperial ? 0 : 1,
+    );
+    final scheme = Theme.of(context).colorScheme;
+
+    return Card(
+      clipBehavior: Clip.antiAlias,
+      margin: EdgeInsets.zero,
+      child: InkWell(
+        onTap: onTap,
+        child: Padding(
+          padding: const EdgeInsets.symmetric(horizontal: 14, vertical: 12),
+          child: Row(
+            children: [
+              Expanded(
+                child: Column(
+                  crossAxisAlignment: CrossAxisAlignment.start,
+                  children: [
+                    Text(
+                      vehicle.displayName,
+                      style: Theme.of(context).textTheme.titleSmall?.copyWith(
+                            fontWeight: FontWeight.bold,
+                          ),
+                    ),
+                    const SizedBox(height: 2),
+                    Text(
+                      '${vehicle.yearRangeLabel} • ${vehicle.bodyStyle.label}',
+                      style: Theme.of(context).textTheme.bodySmall?.copyWith(
+                            color: scheme.onSurfaceVariant,
+                          ),
+                    ),
+                  ],
+                ),
+              ),
+              Container(
+                padding:
+                    const EdgeInsets.symmetric(horizontal: 10, vertical: 5),
+                decoration: BoxDecoration(
+                  color: scheme.primaryContainer,
+                  borderRadius: BorderRadius.circular(8),
+                ),
+                child: Text(
+                  '~$rollLabel',
+                  style: Theme.of(context).textTheme.labelMedium?.copyWith(
+                        fontWeight: FontWeight.bold,
+                        color: scheme.onPrimaryContainer,
+                      ),
+                ),
+              ),
+              const SizedBox(width: 4),
+              Icon(
+                Icons.chevron_right,
+                size: 20,
+                color: scheme.onSurfaceVariant,
+              ),
+            ],
+          ),
+        ),
       ),
     );
   }

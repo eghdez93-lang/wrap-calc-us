@@ -138,4 +138,37 @@ Polestar,3,2025,2026,Long Range,midsize_suv,192.9,77.5,63.5
     expect(vin.bodyStyle, BodyStyle.fullSizePickup);
     expect(vin.wheelbaseIn, 145.4);
   });
+
+  test('supports cascading model/year filters and persisted recent queries',
+      () async {
+    await repository.initializeAndSeedIfEmpty();
+
+    final toyotaModels = await repository.getDistinctModels(make: 'Toyota');
+    expect(toyotaModels, containsAll(['Camry', 'RAV4', 'Tacoma']));
+
+    final camryYears = await repository.getAvailableYears(
+      make: 'Toyota',
+      model: 'Camry',
+    );
+    expect(camryYears, contains(2025));
+
+    final matches = await repository.searchVehicles(
+      make: 'Toyota',
+      model: 'Camry',
+      year: 2025,
+      bodyStyle: BodyStyle.sedan,
+    );
+    expect(matches, hasLength(1));
+
+    final camry = matches.first;
+    expect(await repository.getRecentVehicles(), isEmpty);
+
+    await repository.recordRecentVehicle(camry.id!);
+    final recents = await repository.getRecentVehicles();
+    expect(recents, hasLength(1));
+    expect(recents.first.model, 'Camry');
+
+    await repository.clearRecentVehicles();
+    expect(await repository.getRecentVehicles(), isEmpty);
+  });
 }

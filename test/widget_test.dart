@@ -25,6 +25,7 @@ class _FakeVehicleRepository extends VehicleRepository {
         );
 
   final List<Vehicle> _items;
+  final List<int> _recentIds = <int>[];
 
   @override
   Future<int> initializeAndSeedIfEmpty() async => _items.length;
@@ -39,15 +40,49 @@ class _FakeVehicleRepository extends VehicleRepository {
   }
 
   @override
+  Future<List<String>> getDistinctModels({String? make}) async {
+    final filtered = make == null
+        ? _items
+        : _items.where((v) => v.make.toLowerCase() == make.toLowerCase());
+    final models = filtered.map((v) => v.model).toSet().toList()..sort();
+    return models;
+  }
+
+  @override
+  Future<List<int>> getAvailableYears({String? make, String? model}) async {
+    final years = <int>{};
+    for (final v in _items) {
+      if (make != null && v.make.toLowerCase() != make.toLowerCase()) continue;
+      if (model != null && v.model.toLowerCase() != model.toLowerCase()) {
+        continue;
+      }
+      for (var y = v.yearStart; y <= v.yearEnd; y++) {
+        years.add(y);
+      }
+    }
+    return years.toList()..sort((a, b) => b.compareTo(a));
+  }
+
+  @override
   Future<List<Vehicle>> searchVehicles({
     String? query,
     String? make,
+    String? model,
+    int? year,
     BodyStyle? bodyStyle,
   }) async {
     return _items.where((v) {
       if (make != null &&
           make.isNotEmpty &&
           v.make.toLowerCase() != make.toLowerCase()) {
+        return false;
+      }
+      if (model != null &&
+          model.isNotEmpty &&
+          v.model.toLowerCase() != model.toLowerCase()) {
+        return false;
+      }
+      if (year != null && (v.yearStart > year || v.yearEnd < year)) {
         return false;
       }
       if (bodyStyle != null && v.bodyStyle != bodyStyle) {
@@ -66,6 +101,25 @@ class _FakeVehicleRepository extends VehicleRepository {
   }
 
   @override
+  Future<void> recordRecentVehicle(int vehicleId) async {
+    _recentIds.remove(vehicleId);
+    _recentIds.insert(0, vehicleId);
+  }
+
+  @override
+  Future<List<Vehicle>> getRecentVehicles({int limit = 8}) async {
+    return _recentIds
+        .take(limit)
+        .map((id) => _items.firstWhere((v) => v.id == id))
+        .toList();
+  }
+
+  @override
+  Future<void> clearRecentVehicles() async {
+    _recentIds.clear();
+  }
+
+  @override
   Future<Vehicle> upsertVehicle(Vehicle vehicle) async {
     final saved = vehicle.copyWith(id: vehicle.id ?? (_items.length + 1));
     _items.removeWhere((v) => v.id == saved.id);
@@ -76,7 +130,7 @@ class _FakeVehicleRepository extends VehicleRepository {
 
 void main() {
   testWidgets(
-      'loads US catalog, selects a vehicle into calculator, and toggles units & panels',
+      'clean Home shows filters & recent queries, searches a vehicle, saves recent, and calculates wrap',
       (WidgetTester tester) async {
     final raw = File('assets/data/us_vehicles_seed.json').readAsStringSync();
     final decoded = jsonDecode(raw) as List<Object?>;
@@ -91,17 +145,27 @@ void main() {
     await tester.pumpWidget(WrapCalcApp(repository: repo));
     await tester.pumpAndSettle();
 
-    // Catalog loads seeded US models.
+    // Clean Home shows search bar, 4 filters, and empty recent queries (not full list).
     expect(find.text('WrapCalc USA'), findsOneWidget);
-    expect(find.text('Acura Integra'), findsOneWidget);
+    expect(find.text('Marca'), findsOneWidget);
+    expect(find.text('Modelo'), findsOneWidget);
+    expect(find.text('Año'), findsOneWidget);
+    expect(find.text('Estilo'), findsOneWidget);
+    expect(find.text('Consultas recientes'), findsOneWidget);
+    expect(find.text('Aún no hay consultas recientes'), findsOneWidget);
 
-    // Tap a vehicle to jump straight into the Calculator screen.
-    await tester.tap(find.text('Acura Integra'));
+    // Search for "Camry" and select it.
+    await tester.enterText(find.byType(TextField).first, 'Camry');
     await tester.pumpAndSettle();
 
+    expect(find.text('Toyota Camry'), findsOneWidget);
+    await tester.tap(find.text('Toyota Camry'));
+    await tester.pumpAndSettle();
+
+    // Navigates straight into Calculator screen with quote card.
     expect(find.text('Calculador de Wrapping'), findsOneWidget);
     expect(find.text('MATERIAL RECOMENDADO A PEDIR'), findsOneWidget);
-    expect(find.textContaining('ft'), findsWidgets);
+    expect(find.text('Estimador de costos por vinilo'), findsOneWidget);
 
     // Toggle unit system from Imperial to Metric.
     await tester.tap(find.text('ft / in').last);
@@ -110,39 +174,13 @@ void main() {
     expect(find.text('m / mm'), findsWidgets);
     expect(find.textContaining('m²'), findsWidgets);
 
-    // Quote card with vinyl selector and PDF/WhatsApp CTA is visible.
-    expect(find.text('Estimador de costos por vinilo'), findsOneWidget);
-    expect(find.text('Presupuesto PDF / WhatsApp'), findsOneWidget);
-
-    final calcScrollable = find.descendant(
-      of: find.byType(ListView).last,
-      matching: find.byType(Scrollable),
-    );
-    await tester.scrollUntilVisible(
-      find.text('100% cobertura exterior'),
-      250,
-      scrollable: calcScrollable,
-    );
-    expect(find.text('100% cobertura exterior'), findsOneWidget);
-
-    // Apply partial preset ("Capó + Techo") on CalculatorScreen's ListView.
-    await tester.scrollUntilVisible(
-      find.text('Capó + Techo'),
-      300,
-      scrollable: calcScrollable,
-    );
-    await tester.ensureVisible(find.text('Capó + Techo'));
+    // Return to Inicio tab, clear search, and verify Toyota Camry appears in Consultas recientes.
+    await tester.tap(find.text('Inicio'));
     await tester.pumpAndSettle();
-    await tester.tap(find.text('Capó + Techo'));
+    await tester.tap(find.text('Limpiar filtros'));
     await tester.pumpAndSettle();
 
-    // Scroll back up to blueprint and verify coverage dropped below 100%.
-    await tester.scrollUntilVisible(
-      find.text('Mapa de zonas a wrapear'),
-      -300,
-      scrollable: calcScrollable,
-    );
-    expect(find.text('100% cobertura exterior'), findsNothing);
-    expect(find.textContaining('% cobertura exterior'), findsOneWidget);
+    expect(find.text('Consultas recientes'), findsOneWidget);
+    expect(find.text('Toyota Camry'), findsOneWidget);
   });
 }

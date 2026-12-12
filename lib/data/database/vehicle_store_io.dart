@@ -51,9 +51,60 @@ class SqliteVehicleStore implements VehicleStore {
   }
 
   @override
+  Future<List<String>> getDistinctModels({String? make}) async {
+    final db = await _database.database;
+    final hasMake = make != null && make.trim().isNotEmpty;
+    final rows = await db.rawQuery(
+      '''
+      SELECT DISTINCT model
+      FROM ${AppDatabase.tableVehicles}
+      ${hasMake ? 'WHERE LOWER(make) = LOWER(?)' : ''}
+      ORDER BY model COLLATE NOCASE ASC
+      ''',
+      hasMake ? [make.trim()] : null,
+    );
+    return rows.map((r) => r['model'] as String).toList();
+  }
+
+  @override
+  Future<List<int>> getAvailableYears({String? make, String? model}) async {
+    final db = await _database.database;
+    final clauses = <String>[];
+    final args = <Object?>[];
+
+    if (make != null && make.trim().isNotEmpty) {
+      clauses.add('LOWER(make) = LOWER(?)');
+      args.add(make.trim());
+    }
+    if (model != null && model.trim().isNotEmpty) {
+      clauses.add('LOWER(model) = LOWER(?)');
+      args.add(model.trim());
+    }
+
+    final rows = await db.query(
+      AppDatabase.tableVehicles,
+      columns: ['year_start', 'year_end'],
+      where: clauses.isEmpty ? null : clauses.join(' AND '),
+      whereArgs: args.isEmpty ? null : args,
+    );
+
+    final years = <int>{};
+    for (final r in rows) {
+      final start = (r['year_start'] as num).toInt();
+      final end = (r['year_end'] as num).toInt();
+      for (var y = start; y <= end; y++) {
+        years.add(y);
+      }
+    }
+    return years.toList()..sort((a, b) => b.compareTo(a));
+  }
+
+  @override
   Future<List<Vehicle>> searchVehicles({
     String? query,
     String? make,
+    String? model,
+    int? year,
     BodyStyle? bodyStyle,
   }) async {
     final db = await _database.database;
@@ -63,6 +114,16 @@ class SqliteVehicleStore implements VehicleStore {
     if (make != null && make.trim().isNotEmpty) {
       whereClauses.add('LOWER(make) = LOWER(?)');
       whereArgs.add(make.trim());
+    }
+
+    if (model != null && model.trim().isNotEmpty) {
+      whereClauses.add('LOWER(model) = LOWER(?)');
+      whereArgs.add(model.trim());
+    }
+
+    if (year != null) {
+      whereClauses.add('year_start <= ? AND year_end >= ?');
+      whereArgs.addAll([year, year]);
     }
 
     if (bodyStyle != null) {
@@ -135,6 +196,11 @@ class SqliteVehicleStore implements VehicleStore {
       where: 'id = ?',
       whereArgs: [id],
     );
+    await db.delete(
+      AppDatabase.tableRecentQueries,
+      where: 'vehicle_id = ?',
+      whereArgs: [id],
+    );
   }
 
   @override
@@ -151,6 +217,41 @@ class SqliteVehicleStore implements VehicleStore {
       }
       await batch.commit(noResult: true);
     });
+  }
+
+  @override
+  Future<void> recordRecentVehicle(int vehicleId) async {
+    final db = await _database.database;
+    await db.insert(
+      AppDatabase.tableRecentQueries,
+      <String, Object?>{
+        'vehicle_id': vehicleId,
+        'queried_at': DateTime.now().toUtc().toIso8601String(),
+      },
+      conflictAlgorithm: ConflictAlgorithm.replace,
+    );
+  }
+
+  @override
+  Future<List<Vehicle>> getRecentVehicles({int limit = 8}) async {
+    final db = await _database.database;
+    final rows = await db.rawQuery(
+      '''
+      SELECT v.*
+      FROM ${AppDatabase.tableRecentQueries} r
+      INNER JOIN ${AppDatabase.tableVehicles} v ON v.id = r.vehicle_id
+      ORDER BY r.queried_at DESC
+      LIMIT ?
+      ''',
+      [limit],
+    );
+    return rows.map(Vehicle.fromMap).toList();
+  }
+
+  @override
+  Future<void> clearRecentVehicles() async {
+    final db = await _database.database;
+    await db.delete(AppDatabase.tableRecentQueries);
   }
 
   @override

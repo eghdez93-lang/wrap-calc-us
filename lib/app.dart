@@ -47,6 +47,7 @@ class _WrapCalcAppState extends State<WrapCalcApp> {
   }
 
   void _onVehicleSelected(Vehicle vehicle) {
+    _catalogViewModel.recordRecentVehicle(vehicle);
     _calculatorViewModel.selectVehicle(vehicle);
     setState(() {
       _selectedTabIndex = 1;
@@ -94,9 +95,9 @@ class _WrapCalcAppState extends State<WrapCalcApp> {
               setState(() => _selectedTabIndex = index),
           destinations: const [
             NavigationDestination(
-              icon: Icon(Icons.directions_car_outlined),
-              selectedIcon: Icon(Icons.directions_car),
-              label: 'Catálogo USA',
+              icon: Icon(Icons.home_outlined),
+              selectedIcon: Icon(Icons.home),
+              label: 'Inicio',
             ),
             NavigationDestination(
               icon: Icon(Icons.calculate_outlined),

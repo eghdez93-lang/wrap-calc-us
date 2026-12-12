@@ -66,17 +66,35 @@ class VehicleRepository {
 
   Future<List<String>> getDistinctMakes() => _store.getDistinctMakes();
 
+  Future<List<String>> getDistinctModels({String? make}) =>
+      _store.getDistinctModels(make: make);
+
+  Future<List<int>> getAvailableYears({String? make, String? model}) =>
+      _store.getAvailableYears(make: make, model: model);
+
   Future<List<Vehicle>> searchVehicles({
     String? query,
     String? make,
+    String? model,
+    int? year,
     BodyStyle? bodyStyle,
   }) {
     return _store.searchVehicles(
       query: query,
       make: make,
+      model: model,
+      year: year,
       bodyStyle: bodyStyle,
     );
   }
+
+  Future<void> recordRecentVehicle(int vehicleId) =>
+      _store.recordRecentVehicle(vehicleId);
+
+  Future<List<Vehicle>> getRecentVehicles({int limit = 8}) =>
+      _store.getRecentVehicles(limit: limit);
+
+  Future<void> clearRecentVehicles() => _store.clearRecentVehicles();
 
   Future<Vehicle> upsertVehicle(Vehicle vehicle) =>
       _store.upsertVehicle(vehicle);

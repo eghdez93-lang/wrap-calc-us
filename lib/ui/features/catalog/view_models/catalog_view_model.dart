@@ -4,8 +4,8 @@ import 'package:wrap_calc_us/data/services/nhtsa_api_service.dart';
 import 'package:wrap_calc_us/domain/models/body_style.dart';
 import 'package:wrap_calc_us/domain/models/vehicle.dart';
 
-/// ViewModel managing the local US vehicle catalog, search/filters, CRUD,
-/// CSV bulk import/export, and live NHTSA vPIC API queries.
+/// ViewModel managing the Home screen search bar, cascading 4-filter selectors
+/// (Make, Model, Year, BodyStyle), recent queries, CRUD, CSV, and NHTSA API.
 class CatalogViewModel extends ChangeNotifier {
   CatalogViewModel({required this._repository});
 
@@ -14,8 +14,17 @@ class CatalogViewModel extends ChangeNotifier {
   List<Vehicle> _vehicles = const [];
   List<Vehicle> get vehicles => _vehicles;
 
+  List<Vehicle> _recentVehicles = const [];
+  List<Vehicle> get recentVehicles => _recentVehicles;
+
   List<String> _makes = const [];
   List<String> get makes => _makes;
+
+  List<String> _models = const [];
+  List<String> get models => _models;
+
+  List<int> _years = const [];
+  List<int> get years => _years;
 
   int _totalCount = 0;
   int get totalCount => _totalCount;
@@ -26,8 +35,21 @@ class CatalogViewModel extends ChangeNotifier {
   String? _selectedMake;
   String? get selectedMake => _selectedMake;
 
+  String? _selectedModel;
+  String? get selectedModel => _selectedModel;
+
+  int? _selectedYear;
+  int? get selectedYear => _selectedYear;
+
   BodyStyle? _selectedBodyStyle;
   BodyStyle? get selectedBodyStyle => _selectedBodyStyle;
+
+  bool get hasActiveFilter =>
+      _searchQuery.trim().isNotEmpty ||
+      _selectedMake != null ||
+      _selectedModel != null ||
+      _selectedYear != null ||
+      _selectedBodyStyle != null;
 
   bool _isLoading = false;
   bool get isLoading => _isLoading;
@@ -55,7 +77,7 @@ class CatalogViewModel extends ChangeNotifier {
 
     try {
       await _repository.initializeAndSeedIfEmpty();
-      await _reloadCatalog();
+      await _reloadAll();
     } catch (e) {
       _errorMessage = 'Error al cargar la base de datos: $e';
     } finally {
@@ -64,14 +86,22 @@ class CatalogViewModel extends ChangeNotifier {
     }
   }
 
-  Future<void> _reloadCatalog() async {
+  Future<void> _reloadAll() async {
+    _makes = await _repository.getDistinctMakes();
+    _models = await _repository.getDistinctModels(make: _selectedMake);
+    _years = await _repository.getAvailableYears(
+      make: _selectedMake,
+      model: _selectedModel,
+    );
+    _totalCount = await _repository.getVehicleCount();
+    _recentVehicles = await _repository.getRecentVehicles();
     _vehicles = await _repository.searchVehicles(
       query: _searchQuery,
       make: _selectedMake,
+      model: _selectedModel,
+      year: _selectedYear,
       bodyStyle: _selectedBodyStyle,
     );
-    _makes = await _repository.getDistinctMakes();
-    _totalCount = await _repository.getVehicleCount();
   }
 
   Future<void> setSearchQuery(String query) async {
@@ -80,11 +110,40 @@ class CatalogViewModel extends ChangeNotifier {
   }
 
   Future<void> setSelectedMake(String? make) async {
-    _selectedMake = (make == null || make.isEmpty) ? null : make;
+    final normalized = (make == null || make.isEmpty) ? null : make;
+    if (_selectedMake == normalized) return;
+    _selectedMake = normalized;
+    _selectedModel = null;
+    _models = await _repository.getDistinctModels(make: _selectedMake);
+    _years = await _repository.getAvailableYears(make: _selectedMake);
+    if (_selectedYear != null && !_years.contains(_selectedYear)) {
+      _selectedYear = null;
+    }
+    await _refreshFilteredList();
+  }
+
+  Future<void> setSelectedModel(String? model) async {
+    final normalized = (model == null || model.isEmpty) ? null : model;
+    if (_selectedModel == normalized) return;
+    _selectedModel = normalized;
+    _years = await _repository.getAvailableYears(
+      make: _selectedMake,
+      model: _selectedModel,
+    );
+    if (_selectedYear != null && !_years.contains(_selectedYear)) {
+      _selectedYear = null;
+    }
+    await _refreshFilteredList();
+  }
+
+  Future<void> setSelectedYear(int? year) async {
+    if (_selectedYear == year) return;
+    _selectedYear = year;
     await _refreshFilteredList();
   }
 
   Future<void> setSelectedBodyStyle(BodyStyle? style) async {
+    if (_selectedBodyStyle == style) return;
     _selectedBodyStyle = style;
     await _refreshFilteredList();
   }
@@ -92,7 +151,11 @@ class CatalogViewModel extends ChangeNotifier {
   Future<void> clearFilters() async {
     _searchQuery = '';
     _selectedMake = null;
+    _selectedModel = null;
+    _selectedYear = null;
     _selectedBodyStyle = null;
+    _models = await _repository.getDistinctModels();
+    _years = await _repository.getAvailableYears();
     await _refreshFilteredList();
   }
 
@@ -101,6 +164,8 @@ class CatalogViewModel extends ChangeNotifier {
       _vehicles = await _repository.searchVehicles(
         query: _searchQuery,
         make: _selectedMake,
+        model: _selectedModel,
+        year: _selectedYear,
         bodyStyle: _selectedBodyStyle,
       );
       _errorMessage = null;
@@ -110,22 +175,35 @@ class CatalogViewModel extends ChangeNotifier {
     notifyListeners();
   }
 
+  Future<void> recordRecentVehicle(Vehicle vehicle) async {
+    if (vehicle.id == null) return;
+    await _repository.recordRecentVehicle(vehicle.id!);
+    _recentVehicles = await _repository.getRecentVehicles();
+    notifyListeners();
+  }
+
+  Future<void> clearRecentVehicles() async {
+    await _repository.clearRecentVehicles();
+    _recentVehicles = const [];
+    notifyListeners();
+  }
+
   Future<Vehicle> saveVehicle(Vehicle vehicle) async {
     final saved = await _repository.upsertVehicle(vehicle);
-    await _reloadCatalog();
+    await _reloadAll();
     notifyListeners();
     return saved;
   }
 
   Future<void> deleteVehicle(int id) async {
     await _repository.deleteVehicle(id);
-    await _reloadCatalog();
+    await _reloadAll();
     notifyListeners();
   }
 
   Future<CsvImportSummary> importCsv(String rawCsv) async {
     final summary = await _repository.importFromCsv(rawCsv);
-    await _reloadCatalog();
+    await _reloadAll();
     notifyListeners();
     return summary;
   }
