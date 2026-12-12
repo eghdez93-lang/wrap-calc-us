@@ -98,7 +98,7 @@ class _CatalogScreenState extends State<CatalogScreen> {
                   style: TextStyle(fontWeight: FontWeight.bold),
                 ),
                 Text(
-                  '${catalogVm.totalCount} modelos en base SQLite',
+                  '${catalogVm.totalCount} modelos en catálogo local',
                   style: Theme.of(context).textTheme.labelSmall,
                 ),
               ],

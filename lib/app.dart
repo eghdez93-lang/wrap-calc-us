@@ -1,13 +1,11 @@
 import 'package:material_ui/material_ui.dart';
-
-import 'data/database/app_database.dart';
-import 'data/repositories/vehicle_repository.dart';
-import 'domain/models/vehicle.dart';
-import 'ui/core/theme/app_theme.dart';
-import 'ui/features/calculator/view_models/calculator_view_model.dart';
-import 'ui/features/calculator/views/calculator_screen.dart';
-import 'ui/features/catalog/view_models/catalog_view_model.dart';
-import 'ui/features/catalog/views/catalog_screen.dart';
+import 'package:wrap_calc_us/data/repositories/vehicle_repository.dart';
+import 'package:wrap_calc_us/domain/models/vehicle.dart';
+import 'package:wrap_calc_us/ui/core/theme/app_theme.dart';
+import 'package:wrap_calc_us/ui/features/calculator/view_models/calculator_view_model.dart';
+import 'package:wrap_calc_us/ui/features/calculator/views/calculator_screen.dart';
+import 'package:wrap_calc_us/ui/features/catalog/view_models/catalog_view_model.dart';
+import 'package:wrap_calc_us/ui/features/catalog/views/catalog_screen.dart';
 
 /// Root Flutter application widget for WrapCalc US.
 class WrapCalcApp extends StatefulWidget {
@@ -23,7 +21,6 @@ class WrapCalcApp extends StatefulWidget {
 }
 
 class _WrapCalcAppState extends State<WrapCalcApp> {
-  late final AppDatabase? _ownedDb;
   late final VehicleRepository _repository;
   late final CatalogViewModel _catalogViewModel;
   late final CalculatorViewModel _calculatorViewModel;
@@ -33,14 +30,7 @@ class _WrapCalcAppState extends State<WrapCalcApp> {
   @override
   void initState() {
     super.initState();
-    if (widget.repository != null) {
-      _ownedDb = null;
-      _repository = widget.repository!;
-    } else {
-      _ownedDb = AppDatabase();
-      _repository = VehicleRepository(database: _ownedDb!);
-    }
-
+    _repository = widget.repository ?? VehicleRepository();
     _catalogViewModel = CatalogViewModel(repository: _repository);
     _calculatorViewModel = CalculatorViewModel();
 
@@ -69,7 +59,7 @@ class _WrapCalcAppState extends State<WrapCalcApp> {
     _calculatorViewModel.dispose();
     if (widget.repository == null) {
       _repository.dispose();
-      _ownedDb?.close();
+      _repository.closeStore();
     }
     super.dispose();
   }

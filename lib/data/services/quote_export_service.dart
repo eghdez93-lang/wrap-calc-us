@@ -1,10 +1,8 @@
-import 'dart:io';
 import 'dart:typed_data';
 
-import 'package:path/path.dart' as p;
-import 'package:path_provider/path_provider.dart';
 import 'package:pdf/pdf.dart';
 import 'package:pdf/widgets.dart' as pw;
+import 'package:wrap_calc_us/data/services/pdf_saver.dart';
 import 'package:wrap_calc_us/domain/models/quote_estimate.dart';
 import 'package:wrap_calc_us/domain/models/unit_system.dart';
 
@@ -326,20 +324,24 @@ class QuoteExportService {
     return doc.save();
   }
 
-  /// Generates and writes the quote PDF to disk, returning the saved [File].
-  Future<File> savePdfToFile({
+  /// Generates and saves (mobile/desktop) or downloads (web) the quote PDF,
+  /// returning the saved file path or browser download confirmation.
+  Future<String> savePdf({
     required QuoteEstimate quote,
     required UnitSystem unitSystem,
-    Directory? outputDirectory,
+    String? customDirectoryPath,
   }) async {
     final bytes = await buildPdfBytes(quote: quote, unitSystem: unitSystem);
-    final dir = outputDirectory ?? await getApplicationDocumentsDirectory();
     final safeName = quote.wrapEstimate.vehicle.displayName
         .toLowerCase()
         .replaceAll(RegExp(r'[^a-z0-9]+'), '_');
     final stamp = quote.createdAt.millisecondsSinceEpoch;
-    final file = File(p.join(dir.path, 'wrap_quote_${safeName}_$stamp.pdf'));
-    return file.writeAsBytes(bytes, flush: true);
+    final filename = 'wrap_quote_${safeName}_$stamp.pdf';
+    return savePdfBytesPlatform(
+      bytes: bytes,
+      filename: filename,
+      customDirectoryPath: customDirectoryPath,
+    );
   }
 
   /// Formats a clean WhatsApp-ready quote message.

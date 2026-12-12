@@ -120,13 +120,13 @@ class _QuoteExportSheetState extends State<QuoteExportSheet> {
     });
 
     try {
-      final file = await widget.exportService.savePdfToFile(
+      final location = await widget.exportService.savePdf(
         quote: quote,
         unitSystem: widget.viewModel.unitSystem,
       );
       if (!mounted) return;
       setState(() {
-        _statusMessage = 'PDF guardado en: ${file.path}';
+        _statusMessage = 'PDF generado: $location';
       });
     } catch (e) {
       if (!mounted) return;

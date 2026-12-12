@@ -89,11 +89,12 @@ void main() {
 
     final tempDir = await Directory.systemTemp.createTemp('wrap_quote_test_');
     try {
-      final savedFile = await exportService.savePdfToFile(
+      final savedPath = await exportService.savePdf(
         quote: quote,
         unitSystem: UnitSystem.metric,
-        outputDirectory: tempDir,
+        customDirectoryPath: tempDir.path,
       );
+      final savedFile = File(savedPath);
       expect(savedFile.existsSync(), isTrue);
       expect(savedFile.lengthSync(), greaterThan(1000));
     } finally {

@@ -7,6 +7,7 @@ import 'package:http/testing.dart';
 import 'package:material_ui/material_ui.dart';
 import 'package:wrap_calc_us/app.dart';
 import 'package:wrap_calc_us/data/database/app_database.dart';
+import 'package:wrap_calc_us/data/database/vehicle_store_io.dart';
 import 'package:wrap_calc_us/data/repositories/vehicle_repository.dart';
 import 'package:wrap_calc_us/data/services/nhtsa_api_service.dart';
 import 'package:wrap_calc_us/domain/models/body_style.dart';
@@ -17,7 +18,7 @@ import 'package:wrap_calc_us/domain/models/vehicle.dart';
 class _FakeVehicleRepository extends VehicleRepository {
   _FakeVehicleRepository(this._items)
       : super(
-          database: AppDatabase(inMemory: true),
+          store: SqliteVehicleStore(database: AppDatabase(inMemory: true)),
           nhtsaApiService: NhtsaApiService(
             client: MockClient((_) async => http.Response('{"Results":[]}', 200)),
           ),

@@ -5,6 +5,7 @@ import 'package:flutter_test/flutter_test.dart';
 import 'package:http/http.dart' as http;
 import 'package:http/testing.dart';
 import 'package:wrap_calc_us/data/database/app_database.dart';
+import 'package:wrap_calc_us/data/database/vehicle_store_io.dart';
 import 'package:wrap_calc_us/data/repositories/vehicle_repository.dart';
 import 'package:wrap_calc_us/data/services/nhtsa_api_service.dart';
 import 'package:wrap_calc_us/domain/models/body_style.dart';
@@ -59,7 +60,7 @@ void main() {
     });
 
     repository = VehicleRepository(
-      database: db,
+      store: SqliteVehicleStore(database: db),
       nhtsaApiService: NhtsaApiService(client: mockHttp),
       seedJsonLoader: () =>
           File('assets/data/us_vehicles_seed.json').readAsString(),

@@ -1,5 +1,4 @@
 import 'dart:convert';
-import 'dart:io';
 
 import 'package:flutter/foundation.dart';
 import 'package:http/http.dart' as http;
@@ -119,13 +118,12 @@ class NhtsaApiService {
 
     final response = await _client.get(
       uri,
-      headers: const {HttpHeaders.acceptHeader: 'application/json'},
+      headers: const {'Accept': 'application/json'},
     ).timeout(_timeout);
 
     if (response.statusCode != 200) {
-      throw HttpException(
+      throw Exception(
         'NHTSA API respondió con código ${response.statusCode}',
-        uri: uri,
       );
     }
 
@@ -171,13 +169,12 @@ class NhtsaApiService {
 
     final response = await _client.get(
       uri,
-      headers: const {HttpHeaders.acceptHeader: 'application/json'},
+      headers: const {'Accept': 'application/json'},
     ).timeout(_timeout);
 
     if (response.statusCode != 200) {
-      throw HttpException(
+      throw Exception(
         'NHTSA VIN API respondió con código ${response.statusCode}',
-        uri: uri,
       );
     }
 
